@@ -9,7 +9,7 @@ on:
         default: true
   push:
     branches:
-      - '*'
+      - '**'
     tags-ignore:
       - '[0-9]*'
       - 'v[0-9]*'
