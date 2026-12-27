@@ -303,6 +303,7 @@
     <string name="space_behavior_enumerate">轮换输入法</string>
     <string name="space_behavior_activate">在当前输入法和第一个输入法之间切换</string>
     <string name="space_behavior_picker">显示输入法选择对话框</string>
+    <string name="space_behavior_hold_to_talk">按住说话（松手停止）</string>
     <string name="space_key_label_mode">空格键标签样式</string>
     <string name="space_key_label_mode_default">默认</string>
     <string name="space_key_label_mode_compact_when_submode">子模式激活时紧凑显示</string>
@@ -887,4 +888,29 @@
     <string name="icon_theme_overwrite_confirm">覆盖已存在的图标主题 \"%s\"？</string>
     <string name="icon_theme_new">新建</string>
     <string name="icon_theme_no_custom_theme">没有可用的自定义图标主题</string>
+    <!-- 内置豆包/火山云端 ASR -->
+    <string name="provider_doubao_cloud">豆包云端语音（进程内）</string>
+    <string name="doubao_voice_settings_title">豆包云端语音</string>
+    <string name="doubao_voice_settings_summary">进程内直连火山引擎流式识别（无需独立插件，防冻结）</string>
+    <string name="doubao_auth_mode_title">鉴权方式</string>
+    <string name="doubao_auth_mode_api_key">API Key（新版 X-Api-Key）</string>
+    <string name="doubao_auth_mode_legacy">App Key + Access Key（旧版）</string>
+    <string name="doubao_api_key_title">API Key</string>
+    <string name="doubao_app_key_title">App Key</string>
+    <string name="doubao_access_key_title">Access Key</string>
+    <string name="doubao_secret_unset">未设置</string>
+    <string name="doubao_resource_id_title">Resource ID</string>
+    <string name="doubao_resource_id_hint">例如 volc.bigasr.sauc.duration 或 volc.seedasr.sauc.duration</string>
+    <string name="doubao_endpoint_mode_title">识别模式</string>
+    <string name="doubao_endpoint_streaming">流式识别（bigmodel）</string>
+    <string name="doubao_endpoint_async">二遍精校流式（bigmodel_async）</string>
+    <string name="doubao_enable_punc_title">自动标点</string>
+    <string name="doubao_enable_itn_title">数字规范化（ITN）</string>
+    <string name="doubao_enable_ddc_title">语义顺滑（DDC）</string>
+    <string name="doubao_test_title">测试连接</string>
+    <string name="doubao_test_summary">发送 0.3 秒静音验证 WebSocket 握手与鉴权</string>
+    <string name="doubao_test_running">正在测试连接…</string>
+    <string name="doubao_use_now_title">设为默认语音输入</string>
+    <string name="doubao_use_now_summary">开启语音按钮并切换到豆包云端语音（进程内）</string>
+    <string name="doubao_use_now_done">已切换为豆包云端语音</string>
 </resources>

@@ -1711,9 +1711,31 @@ abstract class BaseKeyboard(
                 }
                 is KeyDef.Behavior.LongPress -> {
                     hasLongPressBehavior = true
-                    view.setOnLongClickListener { _ ->
-                        onAction(it.action)
-                        true
+                    if (it.action is KeyAction.SpaceLongPressAction) {
+                        var holdToTalkTriggered = false
+                        val oldGesture = view.onGestureListener ?: OnGestureListener.Empty
+                        view.onGestureListener = OnGestureListener { currentView, event ->
+                            if (event.type == GestureType.Up && holdToTalkTriggered) {
+                                holdToTalkTriggered = false
+                                org.fcitx.fcitx5.android.input.voice.VoiceInputProviderManager.finish(currentView.context)
+                                true
+                            } else {
+                                oldGesture.onGesture(currentView, event)
+                            }
+                        }
+                        view.setOnLongClickListener { _ ->
+                            val isHoldToTalk = AppPrefs.getInstance().keyboard.spaceKeyLongPressBehavior.getValue() == SpaceLongPressBehavior.HoldToTalk
+                            if (isHoldToTalk) {
+                                holdToTalkTriggered = true
+                            }
+                            onAction(it.action)
+                            true
+                        }
+                    } else {
+                        view.setOnLongClickListener { _ ->
+                            onAction(it.action)
+                            true
+                        }
                     }
                 }
                 is KeyDef.Behavior.Repeat -> {

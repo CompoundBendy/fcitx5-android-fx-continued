@@ -117,6 +117,17 @@ class KeyboardGroupFragment : ManagedPreferenceFragment(AppPrefs.getInstance().k
                 R.string.edit_buttons, R.string.edit_buttons_summary
             ) { startActivity(Intent(requireContext(), ButtonsCustomizerActivity::class.java)) }
 
+            addTool(screen, "tool_doubao_voice",
+                R.string.doubao_voice_settings_title, R.string.doubao_voice_settings_summary
+            ) {
+                startActivity(
+                    Intent(
+                        requireContext(),
+                        org.fcitx.fcitx5.android.input.voice.DoubaoVoiceSettingsActivity::class.java
+                    )
+                )
+            }
+
             // The built-in ASR engines ship with the app, so their model manager
             // lives here instead of in a separate plugin app.
             addTool(screen, "tool_voice_models",

@@ -4,6 +4,7 @@
  */
 package org.fcitx.fcitx5.android.input.voice
 
+import java.lang.ref.WeakReference
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -93,6 +94,7 @@ object VoiceInputProviderManager {
     private var activeAudioFeedQueue: Channel<QueuedAudio>? = null
     private var activeSessionConfig = SessionConfig()
     private var activeProviderId: String? = null
+    private var activeServiceRef: WeakReference<FcitxInputMethodService>? = null
     private var finishing = false
     private var sessionActive = false
     @Volatile private var sessionReady = false
@@ -101,6 +103,7 @@ object VoiceInputProviderManager {
     private var warmConnectionReleaseGeneration = 0
     private var keepAliveConnection: ServiceConnection? = null
     private var keepAliveLastAttemptElapsed = 0L
+    private var lastFinishElapsed = 0L
     private var voiceSessionTerminalized = false
     @Volatile private var preRollActive: Boolean = false
     private val preRollBuffer = ArrayDeque<QueuedAudio>()
@@ -436,6 +439,7 @@ object VoiceInputProviderManager {
         }
 
         activeCallback = callback
+        activeServiceRef = WeakReference(service)
         finishing = false
         voiceSessionTerminalized = false
         sessionReady = false
@@ -911,7 +915,32 @@ object VoiceInputProviderManager {
         }
     }
 
-    private fun finish(context: Context = appContext) {
+    internal fun startFromHoldToTalk(service: FcitxInputMethodService, id: String): Boolean {
+        val now = SystemClock.elapsedRealtime()
+        if (isActive()) return false
+        if (now - lastFinishElapsed < 300L) {
+            logI("hold-to-talk start ignored: debounce after finish")
+            return false
+        }
+        val statusCb = voiceStatusCallback ?: {}
+        val readyCb = voiceReadyCallback ?: {}
+        val levelCb = voiceLevelCallback ?: {}
+        val finishedCb = voiceFinishedCallback ?: {}
+        val errorCb = voiceErrorCallback ?: {}
+        start(
+            service = service,
+            id = id,
+            onReady = readyCb,
+            onPartialResult = {},
+            onError = errorCb,
+            onLevel = levelCb,
+            onFinished = finishedCb,
+            onStatus = statusCb,
+        )
+        return true
+    }
+
+    internal fun finish(context: Context = appContext) {
         if (floatingFallbackActive) {
             stopFloatingFallback(context)
             return
@@ -921,6 +950,7 @@ object VoiceInputProviderManager {
             return
         }
         finishing = true
+        lastFinishElapsed = SystemClock.elapsedRealtime()
         logI(
             "finish provider=${activeProvider != null} " +
                 "connection=${activeConnection != null} capture=${activeCapture != null}"
@@ -937,16 +967,17 @@ object VoiceInputProviderManager {
 
         val queue = activeAudioFeedQueue
         val feedJob = activeAudioFeedJob
-        val scope = (context as? FcitxInputMethodService)?.lifecycleScope
+        val ims = (context as? FcitxInputMethodService) ?: activeServiceRef?.get()
+        val scope = ims?.lifecycleScope
         if (queue != null && feedJob != null && scope != null) {
             scope.launch {
                 queue.close()
                 val drained = withTimeoutOrNull(FEED_DRAIN_TIMEOUT_MS) { feedJob.join() } != null
                 if (!drained) logW("feed queue drain timed out before endStream")
-                sendEndStream(context)
+                sendEndStream(ims)
             }
         } else {
-            sendEndStream(context)
+            sendEndStream(ims ?: context)
         }
     }
 
@@ -1002,6 +1033,7 @@ object VoiceInputProviderManager {
             Timber.w(e, "stopSession")
         }
         activeCallback = null
+        activeServiceRef = null
         finishing = false
         sessionActive = false
         floatingFallbackActive = false

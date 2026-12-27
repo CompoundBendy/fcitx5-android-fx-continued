@@ -26,6 +26,7 @@ import timber.log.Timber
  */
 object VoiceAsrProviders {
 
+    const val DOUBAO_CLOUD_ID = DoubaoCloudVoiceProvider.PROVIDER_ID
     const val STREAMING_ID = "plugin:voice_asr_streaming"
     const val BATCH_ID = "plugin:voice_asr_batch"
 
@@ -46,6 +47,17 @@ object VoiceAsrProviders {
         // Must happen before any engine call: the JNI library lives in a separate
         // package and is loaded from there.
         VoiceEnginePlugin.installResolver(appContext)
+        if (VoiceInputProviderRegistry.get(DOUBAO_CLOUD_ID) == null) {
+            VoiceInputProviderRegistry.register(
+                VoiceInputProviderRegistry.Entry(
+                    id = DOUBAO_CLOUD_ID,
+                    label = appContext.getString(org.fcitx.fcitx5.android.R.string.provider_doubao_cloud),
+                    packageName = appContext.packageName,
+                    provider = DoubaoCloudVoiceProvider(appContext),
+                    requiresOfflineEngine = false,
+                )
+            )
+        }
         if (VoiceInputProviderRegistry.get(STREAMING_ID) != null) return
         val pkg = appContext.packageName
         VoiceInputProviderRegistry.register(
@@ -54,6 +66,7 @@ object VoiceAsrProviders {
                 label = appContext.getString(R.string.provider_streaming),
                 packageName = pkg,
                 provider = StreamingProvider(appContext),
+                requiresOfflineEngine = true,
             )
         )
         VoiceInputProviderRegistry.register(
@@ -62,6 +75,7 @@ object VoiceAsrProviders {
                 label = appContext.getString(R.string.provider_batch),
                 packageName = pkg,
                 provider = BatchProvider(appContext),
+                requiresOfflineEngine = true,
             )
         )
     }

@@ -813,7 +813,7 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
         val engineReady = EngineLibrary.isAvailable(service)
         val hasPluginProvider = VoiceInputProviderManager.isProviderId(preferredVoiceInput) &&
             VoiceInputProviderManager.hasProvider(preferredVoiceInput, service) &&
-            (VoiceInputProviderRegistry.get(preferredVoiceInput) == null || engineReady)
+            (VoiceInputProviderRegistry.get(preferredVoiceInput)?.requiresOfflineEngine != true || engineReady)
         val shouldShowVoiceInput =
             showVoiceInputButton &&
                 (voiceInputSubtype != null || hasPluginProvider) &&

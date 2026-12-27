@@ -17,6 +17,7 @@ object VoiceInputProviderRegistry {
         val label: CharSequence,
         val packageName: String,
         val provider: IVoiceInputProvider,
+        val requiresOfflineEngine: Boolean = false,
     )
 
     private val providers = ConcurrentHashMap<String, Entry>()

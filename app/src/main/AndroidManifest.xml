@@ -176,6 +176,10 @@
             android:exported="false"
             android:label="@string/edit_buttons" />
         <activity
+            android:name=".input.voice.DoubaoVoiceSettingsActivity"
+            android:exported="false"
+            android:label="@string/doubao_voice_settings_title" />
+        <activity
             android:name=".ui.main.settings.behavior.SplitKeyboardCalibrationActivity"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout"
             android:exported="false"

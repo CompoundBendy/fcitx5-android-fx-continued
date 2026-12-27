@@ -315,6 +315,7 @@
     <string name="space_behavior_enumerate">Enumerate input methods</string>
     <string name="space_behavior_activate">Toggle input method activate state</string>
     <string name="space_behavior_picker">Show input method picker dialog</string>
+    <string name="space_behavior_hold_to_talk">Hold to talk (release to stop)</string>
     <string name="space_key_label_mode">Space key label style</string>
     <string name="space_key_label_mode_default">Default</string>
     <string name="space_key_label_mode_compact_when_submode">Compact when submode is active</string>
@@ -888,4 +889,29 @@
     <string name="voice_error_audio_construct">AudioRecord construct denied: %s</string>
     <string name="voice_error_audio_not_init">AudioRecord not initialized</string>
     <string name="voice_error_audio_start_failed">startRecording failed: %s</string>
+    <!-- Built-in Doubao / Volcengine cloud ASR -->
+    <string name="provider_doubao_cloud">Doubao Cloud ASR (In-Process)</string>
+    <string name="doubao_voice_settings_title">Doubao Cloud Voice</string>
+    <string name="doubao_voice_settings_summary">In-process Volcengine streaming ASR (no background plugin needed)</string>
+    <string name="doubao_auth_mode_title">Authentication mode</string>
+    <string name="doubao_auth_mode_api_key">API Key (X-Api-Key)</string>
+    <string name="doubao_auth_mode_legacy">App Key + Access Key (legacy)</string>
+    <string name="doubao_api_key_title">API Key</string>
+    <string name="doubao_app_key_title">App Key</string>
+    <string name="doubao_access_key_title">Access Key</string>
+    <string name="doubao_secret_unset">Not set</string>
+    <string name="doubao_resource_id_title">Resource ID</string>
+    <string name="doubao_resource_id_hint">e.g. volc.bigasr.sauc.duration or volc.seedasr.sauc.duration</string>
+    <string name="doubao_endpoint_mode_title">Recognition mode</string>
+    <string name="doubao_endpoint_streaming">Streaming (bigmodel)</string>
+    <string name="doubao_endpoint_async">Dual-pass streaming (bigmodel_async)</string>
+    <string name="doubao_enable_punc_title">Auto punctuation</string>
+    <string name="doubao_enable_itn_title">Inverse text normalization (ITN)</string>
+    <string name="doubao_enable_ddc_title">Semantic smoothing (DDC)</string>
+    <string name="doubao_test_title">Test connection</string>
+    <string name="doubao_test_summary">Run a real WebSocket handshake with 0.3s silence</string>
+    <string name="doubao_test_running">Testing connection…</string>
+    <string name="doubao_use_now_title">Use as default voice input</string>
+    <string name="doubao_use_now_summary">Enable voice button and select Doubao Cloud ASR</string>
+    <string name="doubao_use_now_done">Switched to Doubao Cloud ASR</string>
 </resources>
