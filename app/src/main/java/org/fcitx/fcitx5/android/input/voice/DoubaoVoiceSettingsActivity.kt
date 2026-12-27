@@ -4,6 +4,7 @@
  */
 package org.fcitx.fcitx5.android.input.voice
 
+import android.content.Context
 import android.os.Bundle
 import android.text.InputType
 import android.widget.Toast
@@ -44,7 +45,7 @@ class DoubaoVoiceSettingsActivity : AppCompatActivity() {
     class SettingsFragment : PreferenceFragmentCompat() {
         override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
             preferenceManager.sharedPreferencesName = "doubao_voice_prefs"
-            preferenceManager.sharedPreferencesMode = MODE_PRIVATE
+            preferenceManager.sharedPreferencesMode = Context.MODE_PRIVATE
 
             val ctx = requireContext()
             val screen = preferenceManager.createPreferenceScreen(ctx)

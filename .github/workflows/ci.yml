@@ -34,7 +34,6 @@ jobs:
         build_type:
           - standard
           - plugins
-          - mainline
     env:
       BUILD_ABI: ${{ matrix.abi }}
       SIGN_KEY_BASE64: ${{ secrets.SIGNING_KEY }}

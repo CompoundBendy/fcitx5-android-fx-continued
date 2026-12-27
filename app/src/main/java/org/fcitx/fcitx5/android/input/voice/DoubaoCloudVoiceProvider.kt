@@ -784,6 +784,7 @@ class DoubaoCloudVoiceProvider(
             val finished = latch.await(10, TimeUnit.SECONDS)
             if (!finished) socket.cancel()
             client.dispatcher.executorService.shutdown()
+            client.connectionPool.evictAll()
             return outcome
         }
     }
