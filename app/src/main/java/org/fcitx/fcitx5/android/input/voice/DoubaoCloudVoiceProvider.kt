@@ -223,7 +223,8 @@ object DoubaoProtocol {
         val obj = runCatching { json.parseToJsonElement(textPayload).jsonObject }.getOrElse {
             return ServerFrame.Error(-3, "Invalid JSON payload: ${it.message}")
         }
-        return parseResultObject(obj, isLast, sequence)
+        return runCatching { parseResultObject(obj, isLast, sequence) }
+            .getOrElse { ServerFrame.Error(-3, "Invalid result structure") }
     }
 
     private fun parseResultObject(
@@ -231,7 +232,7 @@ object DoubaoProtocol {
         isLast: Boolean,
         sequence: Int?,
     ): ServerFrame.Result {
-        val resultObj = obj["result"]?.jsonObject
+        val resultObj = obj["result"]?.takeUnless { it is kotlinx.serialization.json.JsonNull }?.jsonObject
         val text = resultObj?.get("text")?.jsonPrimitive?.contentOrNull.orEmpty()
         val hasDefinite = resultObj?.get("utterances")?.let { elem ->
             runCatching {
@@ -387,6 +388,7 @@ class DoubaoCloudVoiceProvider(
         private var lastText = ""
         private var finalizeTimeout: ScheduledFuture<*>? = null
         private var lastPacketSent = false
+        private var canReplay = true
 
         fun start() {
             Log.i(TAG, "session#$id start mode=${config.endpointMode} res=${config.effectiveResourceId}")
@@ -400,6 +402,9 @@ class DoubaoCloudVoiceProvider(
             if (terminalized.get() || streamEnded) return
             if (fullAudio.size() + chunk.size <= MAX_BUFFER_BYTES) {
                 fullAudio.write(chunk)
+            } else {
+                // Never replay a truncated prefix as if it were the whole utterance.
+                canReplay = false
             }
             val currentWs = ws
             if (wsReady && currentWs != null) {
@@ -418,7 +423,7 @@ class DoubaoCloudVoiceProvider(
             streamEnded = true
             Log.i(TAG, "session#$id endStream totalBytes=${fullAudio.size()} wsReady=$wsReady")
             if (fullAudio.size() == 0) {
-                completeAndEnd("")
+                failAndEnd(ERR_NO_AUDIO, "未采集到声音，请检查麦克风后再试")
                 return
             }
             armFinalizeTimeout()
@@ -454,6 +459,7 @@ class DoubaoCloudVoiceProvider(
 
         private fun openWebSocket(isRetry: Boolean) {
             if (terminalized.get()) return
+            if (isRetry && streamEnded) armFinalizeTimeout()
             wsReady = false
             lastPacketSent = false
 
@@ -494,14 +500,15 @@ class DoubaoCloudVoiceProvider(
                         } else {
                             flushPendingChunks(webSocket)
                         }
-                        if (streamEnded && !lastPacketSent) {
+                        if (streamEnded && !lastPacketSent && ws === webSocket && !terminalized.get()) {
                             sendLastPacket(webSocket)
                         }
                     }
                 }
 
                 override fun onMessage(webSocket: WebSocket, bytes: ByteString) {
-                    val frame = DoubaoProtocol.parseServerFrame(bytes.toByteArray())
+                    val frame = runCatching { DoubaoProtocol.parseServerFrame(bytes.toByteArray()) }
+                        .getOrElse { DoubaoProtocol.ServerFrame.Error(-3, "Invalid frame") }
                     worker.execute {
                         if (terminalized.get() || ws !== webSocket) return@execute
                         handleServerFrame(frame)
@@ -533,7 +540,7 @@ class DoubaoCloudVoiceProvider(
                     val httpCode = response?.code
                     val detail = buildString {
                         if (httpCode != null) append("HTTP $httpCode ")
-                        append(t.message ?: t.javaClass.simpleName)
+                        append(t.javaClass.simpleName)
                     }.trim()
                     worker.execute {
                         if (terminalized.get() || ws !== webSocket) return@execute
@@ -566,7 +573,11 @@ class DoubaoCloudVoiceProvider(
                 }
                 is DoubaoProtocol.ServerFrame.Error -> {
                     Log.w(TAG, "session#$id server error code=${frame.code}")
-                    failAndEnd(frame.code, "豆包语音服务错误(${frame.code}): ${frame.message}")
+                    when {
+                        DoubaoRecovery.transient(frame.code) -> handleSocketDrop("服务错误 ${frame.code}")
+                        frame.code == 45000002 -> failAndEnd(ERR_NO_AUDIO, "豆包未收到有效声音，请检查麦克风")
+                        else -> failAndEnd(frame.code, "豆包语音服务错误（${frame.code}）")
+                    }
                 }
                 DoubaoProtocol.ServerFrame.Ignored -> Unit
             }
@@ -605,7 +616,7 @@ class DoubaoCloudVoiceProvider(
         }
 
         private fun sendLastPacket(webSocket: WebSocket) {
-            if (lastPacketSent) return
+            if (lastPacketSent || terminalized.get() || ws !== webSocket) return
             lastPacketSent = true
             val lastPacket = DoubaoProtocol.buildAudioPacket(ByteArray(0), isLast = true)
             if (!webSocket.send(lastPacket.toByteString())) {
@@ -628,7 +639,7 @@ class DoubaoCloudVoiceProvider(
         }
 
         private fun tryReconnectAndReplay(reason: String): Boolean {
-            if (reconnectAttempts >= MAX_RECONNECT_ATTEMPTS) return false
+            if (!DoubaoRecovery.mayReconnect(reconnectAttempts, canReplay)) return false
             reconnectAttempts++
             Log.w(TAG, "session#$id reconnect attempt=$reconnectAttempts reason=$reason")
             openWebSocket(isRetry = true)
@@ -640,9 +651,12 @@ class DoubaoCloudVoiceProvider(
             finalizeTimeout = worker.schedule(
                 {
                     if (terminalized.get()) return@schedule
-                    Log.w(TAG, "session#$id finalize timeout; committing len=${lastText.length}")
+                    Log.w(TAG, "session#$id finalize timeout len=${lastText.length}")
                     if (lastText.isNotBlank()) {
                         completeAndEnd(lastText)
+                    } else if (DoubaoRecovery.mayReconnect(reconnectAttempts, canReplay)) {
+                        closeWsQuietly()
+                        tryReconnectAndReplay("final response timeout")
                     } else {
                         failAndEnd(ERR_TIMEOUT, "豆包语音响应超时，请重试")
                     }
@@ -658,6 +672,10 @@ class DoubaoCloudVoiceProvider(
         }
 
         private fun completeAndEnd(text: String) {
+            if (text.isBlank()) {
+                failAndEnd(ERR_NO_AUDIO, "没识别到说话声，请靠近麦克风再试")
+                return
+            }
             if (!terminalized.compareAndSet(false, true)) return
             cancelFinalizeTimeout()
             closeWsQuietly()
@@ -697,13 +715,13 @@ class DoubaoCloudVoiceProvider(
 
         /** 200ms chunk when replaying buffered PCM after reconnect. */
         private const val REPLAY_CHUNK_BYTES = 6400
-        private const val MAX_RECONNECT_ATTEMPTS = 1
         private const val FINALIZE_TIMEOUT_MS = 6_000L
 
         const val ERR_NO_CREDENTIALS = 1001
         const val ERR_AUTH_OR_REQUEST = 1002
         const val ERR_NETWORK = 1003
         const val ERR_TIMEOUT = 1004
+        const val ERR_NO_AUDIO = 1005
 
         /**
          * Performs a real WebSocket handshake + short silence packet against Volcengine

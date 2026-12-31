@@ -12,6 +12,37 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
 class DoubaoProtocolTest {
+    @Test
+    fun retryOnlyOnceWithCompleteAudio() {
+        assertTrue(DoubaoRecovery.mayReconnect(0, true))
+        assertFalse(DoubaoRecovery.mayReconnect(1, true))
+        assertFalse(DoubaoRecovery.mayReconnect(0, false))
+    }
+
+    @Test
+    fun retryOnlyTransientServerErrors() {
+        for (code in listOf(45000081, 55000000, 55000001, 55000031, 55001010)) {
+            assertTrue(DoubaoRecovery.transient(code))
+        }
+        for (code in listOf(45000002, 45000010, 45000151, -3, 401, 403, 429)) {
+            assertFalse(DoubaoRecovery.transient(code))
+        }
+    }
+
+    @Test
+    fun nullAndMalformedResultsDoNotEscapeSocketListener() {
+        fun reply(json: String): DoubaoProtocol.ServerFrame {
+            val payload = json.toByteArray()
+            val packet = ByteBuffer.allocate(8 + payload.size).order(ByteOrder.BIG_ENDIAN)
+                .put(0x11).put(0x92.toByte()).put(0x10).put(0)
+                .putInt(payload.size).put(payload).array()
+            return DoubaoProtocol.parseServerFrame(packet)
+        }
+        val empty = reply("""{"result":null}""") as DoubaoProtocol.ServerFrame.Result
+        assertTrue(empty.isLast)
+        assertTrue(empty.text.isEmpty())
+        assertTrue(reply("""{"result":[]}""") is DoubaoProtocol.ServerFrame.Error)
+    }
 
     @Test
     fun fullClientRequestHeaderAndGzipJson() {
