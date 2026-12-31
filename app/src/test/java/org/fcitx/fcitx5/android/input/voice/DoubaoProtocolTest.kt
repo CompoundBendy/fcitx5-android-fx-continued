@@ -20,6 +20,16 @@ class DoubaoProtocolTest {
     }
 
     @Test
+    fun hungHandshakeAbortsImmediatelyAtEndStreamOnlyWhenRetryAllowed() {
+        assertTrue(DoubaoRecovery.shouldAbortHungHandshakeAtEnd(false, 1_200L, 0, true))
+        assertTrue(DoubaoRecovery.shouldAbortHungHandshakeAtEnd(false, 2_430L, 0, true))
+        assertFalse(DoubaoRecovery.shouldAbortHungHandshakeAtEnd(false, 1_199L, 0, true))
+        assertFalse(DoubaoRecovery.shouldAbortHungHandshakeAtEnd(true, 5_000L, 0, true))
+        assertFalse(DoubaoRecovery.shouldAbortHungHandshakeAtEnd(false, 2_430L, 1, true))
+        assertFalse(DoubaoRecovery.shouldAbortHungHandshakeAtEnd(false, 2_430L, 0, false))
+    }
+
+    @Test
     fun retryOnlyTransientServerErrors() {
         for (code in listOf(45000081, 55000000, 55000001, 55000031, 55001010)) {
             assertTrue(DoubaoRecovery.transient(code))

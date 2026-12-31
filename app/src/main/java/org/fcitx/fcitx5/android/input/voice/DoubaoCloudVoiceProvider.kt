@@ -270,7 +270,7 @@ class DoubaoCloudVoiceProvider(
     private val context = context.applicationContext
 
     private val httpClient: OkHttpClient = OkHttpClient.Builder()
-        .connectTimeout(10, TimeUnit.SECONDS)
+        .connectTimeout(3, TimeUnit.SECONDS)
         .readTimeout(0, TimeUnit.MILLISECONDS) // WebSocket keepalive handled by pingInterval
         .pingInterval(15, TimeUnit.SECONDS)
         .build()
@@ -383,9 +383,11 @@ class DoubaoCloudVoiceProvider(
 
         private var ws: WebSocket? = null
         private var wsReady = false
+        private var wsOpenStartedAtMs = 0L
         private var streamEnded = false
         private var reconnectAttempts = 0
         private var lastText = ""
+        private var handshakeTimeout: ScheduledFuture<*>? = null
         private var finalizeTimeout: ScheduledFuture<*>? = null
         private var lastPacketSent = false
         private var canReplay = true
@@ -434,6 +436,15 @@ class DoubaoCloudVoiceProvider(
             } else if (currentWs == null) {
                 // Socket dropped earlier; replay once immediately.
                 tryReconnectAndReplay("socket null at endStream")
+            } else if (DoubaoRecovery.shouldAbortHungHandshakeAtEnd(
+                    wsReady = false,
+                    elapsedSinceOpenMs = System.currentTimeMillis() - wsOpenStartedAtMs,
+                    attempts = reconnectAttempts,
+                    audioComplete = canReplay,
+                )
+            ) {
+                // Do not sit on a hung initial handshake waiting for finalizeTimeout.
+                handleSocketDrop("ws handshake hung at endStream", forceCancel = true)
             }
         }
 
@@ -459,9 +470,14 @@ class DoubaoCloudVoiceProvider(
 
         private fun openWebSocket(isRetry: Boolean) {
             if (terminalized.get()) return
+            if (isRetry) {
+                runCatching { httpClient.connectionPool.evictAll() }
+            }
             if (isRetry && streamEnded) armFinalizeTimeout()
+            cancelHandshakeTimeout()
             wsReady = false
             lastPacketSent = false
+            wsOpenStartedAtMs = System.currentTimeMillis()
 
             val reqBuilder = Request.Builder()
                 .url(config.wsUrl)
@@ -480,6 +496,7 @@ class DoubaoCloudVoiceProvider(
                 override fun onOpen(webSocket: WebSocket, response: Response) {
                     worker.execute {
                         if (terminalized.get() || ws !== webSocket) return@execute
+                        cancelHandshakeTimeout()
                         Log.i(TAG, "session#$id ws opened http=${response.code}")
                         val hello = DoubaoProtocol.buildFullClientRequest(
                             uid = config.uid,
@@ -555,6 +572,15 @@ class DoubaoCloudVoiceProvider(
                 }
             })
             ws = socket
+            handshakeTimeout = worker.schedule(
+                {
+                    if (terminalized.get() || wsReady || ws !== socket) return@schedule
+                    Log.w(TAG, "session#$id ws handshake timeout (${DoubaoRecovery.HANDSHAKE_TIMEOUT_MS}ms) retry=$isRetry")
+                    handleSocketDrop("ws handshake timeout", forceCancel = true)
+                },
+                DoubaoRecovery.HANDSHAKE_TIMEOUT_MS,
+                TimeUnit.MILLISECONDS,
+            )
         }
 
         private fun handleServerFrame(frame: DoubaoProtocol.ServerFrame) {
@@ -625,9 +651,9 @@ class DoubaoCloudVoiceProvider(
             }
         }
 
-        private fun handleSocketDrop(reason: String) {
+        private fun handleSocketDrop(reason: String, forceCancel: Boolean = false) {
             if (terminalized.get()) return
-            closeWsQuietly()
+            closeWsQuietly(forceCancel = forceCancel || !wsReady)
             if (!tryReconnectAndReplay(reason)) {
                 if (lastText.isNotBlank()) {
                     Log.w(TAG, "session#$id committing partial text len=${lastText.length} after drop: $reason")
@@ -666,6 +692,11 @@ class DoubaoCloudVoiceProvider(
             )
         }
 
+        private fun cancelHandshakeTimeout() {
+            handshakeTimeout?.cancel(false)
+            handshakeTimeout = null
+        }
+
         private fun cancelFinalizeTimeout() {
             finalizeTimeout?.cancel(false)
             finalizeTimeout = null
@@ -693,11 +724,12 @@ class DoubaoCloudVoiceProvider(
             runCatching { cb.onSessionEnded() }
         }
 
-        private fun closeWsQuietly() {
+        private fun closeWsQuietly(forceCancel: Boolean = false) {
+            cancelHandshakeTimeout()
             val old = ws
             ws = null
             wsReady = false
-            runCatching { old?.close(1000, "done") }
+            runCatching { if (forceCancel) old?.cancel() else old?.close(1000, "done") }
         }
     }
 
